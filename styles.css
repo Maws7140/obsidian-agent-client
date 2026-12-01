@@ -42,7 +42,9 @@ If your plugin does not need CSS, delete this file.
 	font: inherit;
 }
 
-.agent-client-session-manager .tree-item-self:hover .agent-client-session-item-more {
+.agent-client-session-manager
+	.tree-item-self:hover
+	.agent-client-session-item-more {
 	opacity: 1;
 }
 
@@ -110,8 +112,12 @@ If your plugin does not need CSS, delete this file.
 }
 
 @keyframes agent-client-spin {
-	from { transform: rotate(0deg); }
-	to { transform: rotate(360deg); }
+	from {
+		transform: rotate(0deg);
+	}
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 /* ===== Settings Tab Documentation Link ===== */
@@ -510,7 +516,9 @@ If your plugin does not need CSS, delete this file.
 }
 
 /* Hide stale inner view-header title (updateHeader() doesn't refresh it); visibility:hidden preserves flex layout. */
-.workspace-leaf-content[data-type="agent-client-chat-view"] > .view-header .view-header-title-container {
+.workspace-leaf-content[data-type="agent-client-chat-view"]
+	> .view-header
+	.view-header-title-container {
 	visibility: hidden;
 }
 
@@ -2620,4 +2628,241 @@ If your plugin does not need CSS, delete this file.
 
 .agent-client-button-block-text {
 	white-space: nowrap;
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * Avatar designer (DiceBear + Croppr.js inside an Obsidian modal)
+ * ─────────────────────────────────────────────────────────────────────── */
+
+.agent-client-design-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.agent-client-settings-avatar-preview {
+	width: 32px;
+	height: 32px;
+	border-radius: 6px;
+	object-fit: cover;
+	background-color: var(--background-modifier-border);
+}
+
+.agent-client-avatar-designer-modal {
+	width: min(880px, 92vw);
+	max-width: 92vw;
+}
+
+.agent-client-avatar-designer-layout {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	align-items: flex-start;
+}
+
+.agent-client-avatar-designer-preview {
+	flex: 0 0 220px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	position: sticky;
+	top: 0;
+}
+
+.agent-client-avatar-designer-frame {
+	width: 200px;
+	height: 200px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 12px;
+	/* Checkerboard so transparent backgrounds are obvious */
+	background-color: var(--background-secondary);
+	background-image:
+		linear-gradient(
+			45deg,
+			var(--background-modifier-border) 25%,
+			transparent 25%
+		),
+		linear-gradient(
+			-45deg,
+			var(--background-modifier-border) 25%,
+			transparent 25%
+		),
+		linear-gradient(
+			45deg,
+			transparent 75%,
+			var(--background-modifier-border) 75%
+		),
+		linear-gradient(
+			-45deg,
+			transparent 75%,
+			var(--background-modifier-border) 75%
+		);
+	background-size: 16px 16px;
+	background-position:
+		0 0,
+		0 8px,
+		8px -8px,
+		-8px 0;
+}
+
+.agent-client-avatar-designer-image {
+	width: 180px;
+	height: 180px;
+	object-fit: contain;
+}
+
+.agent-client-avatar-designer-image.is-error {
+	opacity: 0.3;
+}
+
+.agent-client-avatar-designer-caption {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.agent-client-avatar-designer-preview-actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	justify-content: center;
+}
+
+.agent-client-avatar-designer-controls {
+	flex: 1 1 380px;
+	min-width: 300px;
+	max-height: min(60vh, 520px);
+	overflow-y: auto;
+	padding-right: 4px;
+}
+
+.agent-client-avatar-designer-controls .setting-item {
+	padding: 8px 0;
+	border-top: none;
+}
+
+.agent-client-avatar-designer-details {
+	border-top: 1px solid var(--background-modifier-border);
+	margin-top: 8px;
+	padding-top: 6px;
+}
+
+.agent-client-avatar-designer-details summary {
+	cursor: pointer;
+	font-weight: var(--font-semibold);
+	padding: 4px 0;
+}
+
+.agent-client-avatar-designer-count {
+	color: var(--text-faint);
+	font-weight: normal;
+}
+
+.agent-client-avatar-designer-reset-row {
+	display: flex;
+	justify-content: flex-end;
+	padding: 4px 0;
+}
+
+.agent-client-avatar-designer-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.agent-client-avatar-designer-crop-info {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	margin-bottom: 12px;
+}
+
+.agent-client-avatar-designer-crop-stage {
+	display: flex;
+	justify-content: center;
+	min-height: 240px;
+}
+
+/* Croppr replaces the source image with its own `img.croppr-image`, so the
+ * crop surface must be sized by pixel values on that element. A percentage
+ * width would resolve against a shrink-to-fit inline-block (zero), and an auto
+ * height would be zero until the new image finishes loading, which leaves the
+ * crop box with no geometry. Avatars are always square, so pin both axes. */
+.agent-client-avatar-designer-crop-stage {
+	--agent-client-crop-size: min(360px, 60vh);
+}
+
+.agent-client-avatar-designer-crop-image,
+.agent-client-avatar-designer-crop-stage .croppr-image,
+.agent-client-avatar-designer-crop-stage .croppr-imageClipped {
+	width: var(--agent-client-crop-size);
+	height: var(--agent-client-crop-size);
+}
+
+.agent-client-avatar-designer-loading {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-muted);
+}
+
+/* Croppr.js 2.3.1 styles, vendored (MIT, (C) 2017 James Ooi)
+ * https://github.com/jamesssooi/Croppr.js
+ * Colors adapted to Obsidian theme variables. */
+
+.croppr-container * {
+	user-select: none;
+	box-sizing: border-box;
+}
+
+.croppr-container img {
+	vertical-align: middle;
+	max-width: 100%;
+}
+
+.croppr {
+	position: relative;
+	display: inline-block;
+}
+
+.croppr-overlay {
+	background: rgba(0, 0, 0, 0.55);
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	cursor: crosshair;
+}
+
+.croppr-region {
+	border: 1px dashed var(--interactive-accent);
+	position: absolute;
+	z-index: 3;
+	cursor: move;
+	top: 0;
+}
+
+.croppr-imageClipped {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	pointer-events: none;
+}
+
+.croppr-handle {
+	border: 1px solid var(--interactive-accent);
+	background-color: var(--background-primary);
+	width: 12px;
+	height: 12px;
+	position: absolute;
+	z-index: 4;
+	top: 0;
+	border-radius: 2px;
 }

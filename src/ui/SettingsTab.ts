@@ -15,6 +15,9 @@ import type {
 	QuickPrompt,
 } from "../plugin";
 import { resolveCommandPath, resolveCommandPathInWsl } from "../utils/paths";
+import { openAvatarDesigner } from "./AvatarDesignerModal";
+import { resolveImageSrc } from "../utils/resolve-image-src";
+import { DEFAULT_AVATAR_FOLDER } from "../utils/avatar-designer/save";
 import {
 	normalizeEnvVars,
 	CHAT_FONT_SIZE_MAX,
@@ -108,9 +111,7 @@ export class AgentClientSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.sendMessageShortcut)
 					.onChange(async (value) => {
 						await this.plugin.settingsService.updateSettings({
-							sendMessageShortcut: value as
-								| "enter"
-								| "cmd-enter",
+							sendMessageShortcut: value as "enter" | "cmd-enter",
 						});
 					}),
 			);
@@ -162,6 +163,25 @@ export class AgentClientSettingTab extends PluginSettingTab {
 					.onChange(async (value) => {
 						await this.plugin.settingsService.updateSettings({
 							showAgentImagesInChatInterfaces: value,
+						});
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Avatar folder")
+			.setDesc(
+				"Vault folder where the avatar designer saves generated PNG images.",
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder(DEFAULT_AVATAR_FOLDER)
+					.setValue(this.plugin.settings.avatarDesigner.folder)
+					.onChange(async (value) => {
+						await this.plugin.settingsService.updateSettings({
+							avatarDesigner: {
+								...this.plugin.settings.avatarDesigner,
+								folder: value.trim() || DEFAULT_AVATAR_FOLDER,
+							},
 						});
 					}),
 			);
@@ -464,21 +484,18 @@ export class AgentClientSettingTab extends PluginSettingTab {
 					}),
 			);
 
-		new Setting(containerEl)
-			.setName("Floating button image")
-			.setDesc(
-				"URL or path to an image for the floating button. Leave empty for default icon.",
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder("https://example.com/avatar.png")
-					.setValue(this.plugin.settings.floatingButtonImage)
-					.onChange(async (value) => {
-						await this.plugin.settingsService.updateSettings({
-							floatingButtonImage: value.trim(),
-						});
-					}),
-			);
+		this.renderImageSetting(containerEl, {
+			name: "Floating button image",
+			desc: "URL, vault path, or designed avatar for the floating button. Leave empty for the default icon.",
+			targetKey: "floating-button",
+			targetLabel: "Floating button",
+			currentValue: this.plugin.settings.floatingButtonImage,
+			onChange: async (value) => {
+				await this.plugin.settingsService.updateSettings({
+					floatingButtonImage: value ?? "",
+				});
+			},
+		});
 
 		// ─────────────────────────────────────────────────────────────────────
 		// Permissions
@@ -1084,10 +1101,18 @@ export class AgentClientSettingTab extends PluginSettingTab {
 				text.inputEl.rows = 3;
 			});
 
-		this.renderAvatarSetting(sectionEl, gemini.avatarImage, async (v) => {
-			this.plugin.settings.gemini.avatarImage = v;
-			await this.plugin.saveSettings();
-		});
+		this.renderAvatarSetting(
+			sectionEl,
+			{
+				key: gemini.id,
+				label: gemini.displayName || "Gemini CLI",
+			},
+			gemini.avatarImage,
+			async (v) => {
+				this.plugin.settings.gemini.avatarImage = v;
+				await this.flushSettings();
+			},
+		);
 	}
 
 	private renderClaudeSettings(sectionEl: HTMLElement) {
@@ -1184,10 +1209,18 @@ export class AgentClientSettingTab extends PluginSettingTab {
 				text.inputEl.rows = 3;
 			});
 
-		this.renderAvatarSetting(sectionEl, claude.avatarImage, async (v) => {
-			this.plugin.settings.claude.avatarImage = v;
-			await this.plugin.saveSettings();
-		});
+		this.renderAvatarSetting(
+			sectionEl,
+			{
+				key: claude.id,
+				label: claude.displayName || "Claude Code",
+			},
+			claude.avatarImage,
+			async (v) => {
+				this.plugin.settings.claude.avatarImage = v;
+				await this.flushSettings();
+			},
+		);
 	}
 
 	private renderCodexSettings(sectionEl: HTMLElement) {
@@ -1284,10 +1317,15 @@ export class AgentClientSettingTab extends PluginSettingTab {
 				text.inputEl.rows = 3;
 			});
 
-		this.renderAvatarSetting(sectionEl, codex.avatarImage, async (v) => {
-			this.plugin.settings.codex.avatarImage = v;
-			await this.plugin.saveSettings();
-		});
+		this.renderAvatarSetting(
+			sectionEl,
+			{ key: codex.id, label: codex.displayName || "Codex" },
+			codex.avatarImage,
+			async (v) => {
+				this.plugin.settings.codex.avatarImage = v;
+				await this.flushSettings();
+			},
+		);
 	}
 
 	private renderCustomAgents(containerEl: HTMLElement) {
@@ -1435,10 +1473,18 @@ export class AgentClientSettingTab extends PluginSettingTab {
 				text.inputEl.rows = 3;
 			});
 
-		this.renderAvatarSetting(blockEl, agent.avatarImage, async (v) => {
-			this.plugin.settings.customAgents[index].avatarImage = v;
-			await this.plugin.saveSettings();
-		});
+		this.renderAvatarSetting(
+			blockEl,
+			{
+				key: agent.id || `custom-agent-${index}`,
+				label: agent.displayName || `Custom agent ${index + 1}`,
+			},
+			agent.avatarImage,
+			async (v) => {
+				this.plugin.settings.customAgents[index].avatarImage = v;
+				await this.flushSettings();
+			},
+		);
 	}
 
 	/**
@@ -1798,27 +1844,103 @@ export class AgentClientSettingTab extends PluginSettingTab {
 	}
 
 	/**
+	 * Re-render the whole settings tab after a change that affects other rows
+	 * (for example a new avatar image that the thumbnail and text field must
+	 * both pick up).
+	 */
+	private refreshDisplay(): void {
+		// eslint-disable-next-line @typescript-eslint/no-deprecated -- consistent with the rest of this tab
+		this.display();
+	}
+
+	/**
 	 * Shared avatar field rendered at the bottom of every agent section.
 	 */
 	private renderAvatarSetting(
 		sectionEl: HTMLElement,
+		target: { key: string; label: string },
 		currentValue: string | undefined,
 		onChange: (value: string | undefined) => Promise<void>,
 	): void {
-		new Setting(sectionEl)
-			.setName("Avatar image")
-			.setDesc(
-				"URL or vault path to an image. Used by embedded `agent-client` chat blocks and quick-action buttons.",
-			)
-			.addText((text) => {
-				text.setPlaceholder("https://example.com/avatar.png")
-					.setValue(currentValue ?? "")
-					.onChange(async (value) => {
-						const trimmed = value.trim();
-						await onChange(
-							trimmed.length > 0 ? trimmed : undefined,
-						);
+		this.renderImageSetting(sectionEl, {
+			name: "Avatar image",
+			desc: "URL or vault path to an image, or design one with DiceBear. Used by chat headers, agent selectors, embedded `agent-client` chats, and quick-action buttons.",
+			targetKey: target.key,
+			targetLabel: target.label,
+			currentValue,
+			onChange,
+		});
+	}
+
+	/**
+	 * Image setting row: thumbnail, free-text value, "Design" button that opens
+	 * the DiceBear + Croppr designer, and a clear button.
+	 */
+	private renderImageSetting(
+		sectionEl: HTMLElement,
+		options: {
+			name: string;
+			desc: string;
+			targetKey: string;
+			targetLabel: string;
+			currentValue: string | undefined;
+			onChange: (value: string | undefined) => Promise<void>;
+		},
+	): void {
+		const setting = new Setting(sectionEl)
+			.setName(options.name)
+			.setDesc(options.desc);
+
+		const previewSrc = resolveImageSrc(this.plugin, options.currentValue);
+		if (previewSrc) {
+			const preview = setting.controlEl.createEl("img", {
+				cls: "agent-client-settings-avatar-preview",
+				attr: { alt: "" },
+			});
+			preview.src = previewSrc;
+		}
+
+		setting.addText((text) => {
+			text.setPlaceholder("https://example.com/avatar.png")
+				.setValue(options.currentValue ?? "")
+				.onChange(async (value) => {
+					const trimmed = value.trim();
+					await options.onChange(
+						trimmed.length > 0 ? trimmed : undefined,
+					);
+				});
+		});
+
+		setting.addButton((button) => {
+			button
+				.setIcon("palette")
+				// eslint-disable-next-line obsidianmd/ui/sentence-case -- "DiceBear" is a product name
+				.setTooltip("Design an avatar with DiceBear")
+				.onClick(() => {
+					openAvatarDesigner(this.plugin, {
+						targetKey: options.targetKey,
+						targetLabel: options.targetLabel,
+						onSubmit: async (value) => {
+							await options.onChange(value);
+							this.refreshDisplay();
+						},
+					});
+				});
+			// setIcon() empties the button, so the label is added afterwards.
+			button.buttonEl.addClass("agent-client-design-button");
+			button.buttonEl.createSpan({ text: "Design" });
+		});
+
+		if (options.currentValue) {
+			setting.addExtraButton((button) => {
+				button
+					.setIcon("x")
+					.setTooltip("Clear image")
+					.onClick(async () => {
+						await options.onChange(undefined);
+						this.refreshDisplay();
 					});
 			});
+		}
 	}
 }

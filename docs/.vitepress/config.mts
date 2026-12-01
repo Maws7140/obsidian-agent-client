@@ -75,6 +75,7 @@ export default defineConfig({
           { text: "Multi-Session Chat", link: "/usage/multi-session" },
           { text: "Session Manager", link: "/usage/session-manager" },
           { text: "Floating Chat", link: "/usage/floating-chat" },
+          { text: "Agent Avatars", link: "/usage/agent-avatars" },
           { text: "Editing", link: "/usage/editing" },
           { text: "Chat Export", link: "/usage/chat-export" },
           { text: "Commands & Hotkeys", link: "/usage/commands" },

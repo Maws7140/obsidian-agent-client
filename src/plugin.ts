@@ -55,6 +55,11 @@ import {
 } from "./types/agent";
 import type { SavedSessionInfo } from "./types/session";
 import { classifyIconRef, resolveImageSrc } from "./utils/resolve-image-src";
+import {
+	normalizeAvatarRecipe,
+	type AvatarRecipe,
+} from "./utils/avatar-designer/recipe";
+import { DEFAULT_AVATAR_FOLDER } from "./utils/avatar-designer/save";
 import { initializeLogger, getLogger } from "./utils/logger";
 
 // Re-export for backward compatibility
@@ -161,6 +166,11 @@ export interface AgentClientPluginSettings {
 	showQuickPromptsInChat: boolean;
 	showRecentChatsInChat: boolean;
 	showAgentImagesInChatInterfaces: boolean;
+	/** Avatar designer state: where PNGs are written and the last design per target. */
+	avatarDesigner: {
+		folder: string;
+		recipes: Record<string, AvatarRecipe>;
+	};
 	quickPrompts: QuickPrompt[];
 	// View settings
 	chatViewLocation: ChatViewLocation;
@@ -242,6 +252,10 @@ const DEFAULT_SETTINGS: AgentClientPluginSettings = {
 	showQuickPromptsInChat: true,
 	showRecentChatsInChat: false,
 	showAgentImagesInChatInterfaces: true,
+	avatarDesigner: {
+		folder: DEFAULT_AVATAR_FOLDER,
+		recipes: {},
+	},
 	quickPrompts: [],
 	chatViewLocation: "right-tab",
 	displaySettings: {
@@ -850,10 +864,9 @@ export default class AgentClientPlugin extends Plugin {
 						behavior: "smooth",
 					});
 					window.requestAnimationFrame(() => {
-						const textarea =
-							registration.containerEl.querySelector(
-								"textarea.agent-client-chat-input-textarea",
-							);
+						const textarea = registration.containerEl.querySelector(
+							"textarea.agent-client-chat-input-textarea",
+						);
 						if (textarea instanceof HTMLTextAreaElement) {
 							textarea.focus();
 						}
@@ -1475,7 +1488,7 @@ export default class AgentClientPlugin extends Plugin {
 				return {
 					enabled: bool(rp.enabled, D.promptInjection.enabled),
 					latex: bool(rp.latex, D.promptInjection.latex),
-				wikiLinks: bool(rp.wikiLinks, D.promptInjection.wikiLinks),
+					wikiLinks: bool(rp.wikiLinks, D.promptInjection.wikiLinks),
 					tables: bool(rp.tables, D.promptInjection.tables),
 				};
 			})(),
@@ -1542,6 +1555,19 @@ export default class AgentClientPlugin extends Plugin {
 				raw.showAgentImagesInChatInterfaces,
 				D.showAgentImagesInChatInterfaces,
 			),
+			avatarDesigner: (() => {
+				const ra = obj(raw.avatarDesigner) ?? {};
+				const rawRecipes = obj(ra.recipes) ?? {};
+				const recipes: Record<string, AvatarRecipe> = {};
+				for (const [key, value] of Object.entries(rawRecipes)) {
+					if (!obj(value)) continue;
+					recipes[key] = normalizeAvatarRecipe(value);
+				}
+				return {
+					folder: str(ra.folder, D.avatarDesigner.folder),
+					recipes,
+				};
+			})(),
 			quickPrompts: (() => {
 				if (!Array.isArray(raw.quickPrompts)) return D.quickPrompts;
 				const seen = new Set<string>();
